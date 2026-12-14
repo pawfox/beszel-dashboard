@@ -1,0 +1,9 @@
+services:
+  beszel-dashboard:
+    build: .
+    container_name: beszel-dashboard
+    restart: unless-stopped
+    ports:
+      - "8091:8091"
+    environment:
+      - PORT=8091

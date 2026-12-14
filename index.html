@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Beszel">
+<meta name="theme-color" content="#0a0c12">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<title>Beszel Fleet Monitor</title>
+<style>
+  :root {
+    --bg: #0a0c12;
+    --panel: #12151f;
+    --panel2: #181c2a;
+    --border: #232839;
+    --text: #e8eaf2;
+    --dim: #8b91a7;
+    --accent: #4f8cff;
+    --good: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --safe-l: env(safe-area-inset-left, 0px);
+    --safe-r: env(safe-area-inset-right, 0px);
+    --safe-t: env(safe-area-inset-top, 0px);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif;
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  body {
+    padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+  }
+
+  /* ---------- screens ---------- */
+  .screen { display: none; height: 100%; }
+  .screen.active { display: flex; flex-direction: column; }
+
+  /* ---------- settings ---------- */
+  #screen-settings { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 16px 20px; }
+  #screen-settings h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  #screen-settings .sub { color: var(--dim); font-size: 13px; margin-bottom: 16px; }
+  .instance-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 12px;
+  }
+  .instance-card .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .instance-card input {
+    flex: 1; min-width: 120px;
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); font-size: 16px; padding: 10px 12px; outline: none;
+  }
+  .instance-card input:focus { border-color: var(--accent); }
+  .btn {
+    background: var(--accent); border: none; border-radius: 8px; color: #fff;
+    font-size: 15px; font-weight: 600; padding: 10px 16px; cursor: pointer;
+  }
+  .btn.ghost { background: var(--panel2); color: var(--dim); border: 1px solid var(--border); }
+  .btn.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  .btn:active { opacity: 0.7; }
+  .status-line { font-size: 13px; margin-top: 8px; min-height: 16px; }
+  .status-line.ok { color: var(--good); }
+  .status-line.err { color: var(--bad); }
+  .warn-note {
+    background: rgba(251,191,36,0.08); border: 1px solid rgba(251,191,36,0.3);
+    color: var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 12px; margin-bottom: 16px;
+  }
+  .settings-row { display: flex; gap: 10px; align-items: center; margin: 16px 0 40px; flex-wrap: wrap; }
+  .settings-row label { color: var(--dim); font-size: 14px; }
+  .settings-row input[type=number] {
+    width: 90px; background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    color: var(--text); font-size: 16px; padding: 8px 10px;
+  }
+
+  /* ---------- monitor ---------- */
+  #screen-monitor { position: relative; }
+  #swipe-area { flex: 1; display: flex; flex-direction: column; padding: 10px 16px 6px; touch-action: pan-y; }
+  .topbar { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .sys-name { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .badge {
+    background: var(--panel2); border: 1px solid var(--border); color: var(--dim);
+    border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .dot.online { background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .dot.offline { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  .dot.unknown { background: var(--dim); }
+
+  .stats { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; min-height: 0; }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 6px; min-height: 0; overflow: hidden;
+  }
+  .stat .label { color: var(--dim); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
+  .stat .value { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat .value.small { font-size: 20px; }
+  .gauge { position: relative; width: 84px; height: 84px; }
+  .gauge svg { transform: rotate(-90deg); }
+  .gauge .track { stroke: var(--panel2); }
+  .gauge .fill { transition: stroke-dashoffset 0.5s ease, stroke 0.5s ease; }
+  .gauge .pct {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .subline { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  .bottombar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 4px 2px; gap: 12px;
+  }
+  .counter { color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .navbtns { display: flex; gap: 10px; }
+  .navbtns .btn { font-size: 14px; padding: 8px 18px; }
+  .hint { color: var(--dim); font-size: 12px; opacity: 0.7; }
+
+  .empty {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    color: var(--dim); text-align: center; padding: 20px;
+  }
+  .empty .big { font-size: 20px; font-weight: 700; color: var(--text); }
+
+  /* landscape phone: tighter gauges */
+  @media (max-height: 500px) {
+    .gauge { width: 64px; height: 64px; }
+    .gauge .pct { font-size: 15px; }
+    .stat .value { font-size: 22px; }
+    .sys-name { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ SETTINGS ============ -->
+<div id="screen-settings" class="screen active">
+  <h1>Beszel Fleet Monitor</h1>
+  <div class="sub">Add your Beszel hub instances, then open the monitor.</div>
+  <div class="warn-note">⚠️ Credentials are stored <b>in plaintext in this browser's localStorage</b> on this device. Only use accounts you're comfortable storing on-device.</div>
+  <div id="instance-list"></div>
+  <div class="instance-card">
+    <div class="row">
+      <input id="new-url" type="url" inputmode="url" placeholder="Hub URL (e.g. http://pve:8090)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input id="new-email" type="email" placeholder="Email" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input id="new-pass" type="password" placeholder="Password" autocomplete="off">
+      <button class="btn" id="btn-add">Add</button>
+    </div>
+    <div class="status-line" id="add-status"></div>
+  </div>
+  <div class="settings-row">
+    <label>Poll interval (s)</label>
+    <input id="poll-interval" type="number" min="2" max="120" step="1">
+    <label>Stay on each system (s)</label>
+    <input id="dwell-time" type="number" min="0" max="3600" step="10">
+    <button class="btn" id="btn-save-settings">Save</button>
+    <button class="btn ghost" id="btn-open-monitor">Open Monitor ▶</button>
+  </div>
+</div>
+
+<!-- ============ MONITOR ============ -->
+<div id="screen-monitor" class="screen">
+  <div id="swipe-area">
+    <div class="topbar">
+      <div class="dot unknown" id="status-dot"></div>
+      <div class="sys-name" id="sys-name">—</div>
+      <div class="badge" id="instance-badge">no instance</div>
+    </div>
+    <div class="stats" id="stats-grid">
+      <div class="stat">
+        <div class="gauge">
+          <svg width="100%" height="100%" viewBox="0 0 84 84">
+            <circle class="track" cx="42" cy="42" r="36" fill="none" stroke-width="8"></circle>
+            <circle class="fill" id="g-cpu" cx="42" cy="42" r="36" fill="none" stroke-width="8"
+              stroke="var(--accent)" stroke-linecap="round" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+          </svg>
+          <div class="pct" id="v-cpu">–</div>
+        </div>
+        <div class="label">CPU</div>
+        <div class="subline" id="v-cpu-sub"></div>
+      </div>
+      <div class="stat">
+        <div class="gauge">
+          <svg width="100%" height="100%" viewBox="0 0 84 84">
+            <circle class="track" cx="42" cy="42" r="36" fill="none" stroke-width="8"></circle>
+            <circle class="fill" id="g-mem" cx="42" cy="42" r="36" fill="none" stroke-width="8"
+              stroke="var(--accent)" stroke-linecap="round" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+          </svg>
+          <div class="pct" id="v-mem">–</div>
+        </div>
+        <div class="label">RAM</div>
+        <div class="subline" id="v-mem-sub"></div>
+      </div>
+      <div class="stat">
+        <div class="gauge">
+          <svg width="100%" height="100%" viewBox="0 0 84 84">
+            <circle class="track" cx="42" cy="42" r="36" fill="none" stroke-width="8"></circle>
+            <circle class="fill" id="g-disk" cx="42" cy="42" r="36" fill="none" stroke-width="8"
+              stroke="var(--accent)" stroke-linecap="round" stroke-dasharray="226.2" stroke-dashoffset="226.2"></circle>
+          </svg>
+          <div class="pct" id="v-disk">–</div>
+        </div>
+        <div class="label">Disk</div>
+        <div class="subline" id="v-disk-sub"></div>
+      </div>
+      <div class="stat">
+        <div class="value" id="v-temp">–</div>
+        <div class="label">Temp</div>
+        <div class="subline" id="v-temp-sub"></div>
+      </div>
+      <div class="stat">
+        <div class="value small" id="v-uptime">–</div>
+        <div class="label">Uptime</div>
+      </div>
+      <div class="stat">
+        <div class="value small" id="v-net">–</div>
+        <div class="label">Network</div>
+        <div class="subline" id="v-net-sub"></div>
+      </div>
+      <div class="stat">
+        <div class="value small" id="v-load">–</div>
+        <div class="label">Load</div>
+      </div>
+      <div class="stat">
+        <div class="value small" id="v-extra">–</div>
+        <div class="label">Info</div>
+      </div>
+    </div>
+    <div class="bottombar">
+      <div class="counter" id="counter">0 / 0</div>
+      <div class="hint">swipe or tap sides to skip</div>
+      <div class="navbtns">
+        <button class="btn ghost" id="btn-settings">⚙ Settings</button>
+        <button class="btn ghost" id="btn-prev">‹</button>
+        <button class="btn" id="btn-next">›</button>
+      </div>
+    </div>
+  </div>
+  <div class="empty" id="empty-state" style="display:none">
+    <div class="big">No systems yet</div>
+    <div>Add an instance in Settings, or wait for agents to check in.</div>
+    <button class="btn ghost" id="btn-empty-settings">Open Settings</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+/* ================= storage ================= */
+const LS_INSTANCES = 'bfm.instances';   // [{id,name,url,email,pass}]
+const LS_TOKENS    = 'bfm.tokens';      // {id: {token, expires}}
+const LS_POLL      = 'bfm.pollMs';
+const LS_DWELL     = 'bfm.dwellSec';
+const LS_CURRENT   = 'bfm.current';
+
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+let instances = load(LS_INSTANCES, []);
+let tokens    = load(LS_TOKENS, {});
+let pollMs    = load(LS_POLL, 5000);
+let dwellSec  = load(LS_DWELL, 180); // how long each system stays on screen
+let current   = load(LS_CURRENT, 0);
+
+/* ================= flat system list ================= */
+// systems: [{instanceId, instanceName, record}]
+let systems = [];
+let pollTimer = null;
+let cycleTimer = null;
+let monitorOpen = false;
+
+/* ================= helpers ================= */
+const $ = (id) => document.getElementById(id);
+const fmtBytes = (n) => {
+  if (n == null || isNaN(n)) return '–';
+  const u = ['B','KB','MB','GB','TB'];
+  let i = 0; n = Number(n);
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (n >= 100 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i];
+};
+const fmtUptime = (s) => {
+  if (s == null || isNaN(s)) return '–';
+  s = Math.floor(Number(s));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d > 0) return d + 'd ' + h + 'h';
+  if (h > 0) return h + 'h ' + m + 'm';
+  return m + 'm';
+};
+const pctColor = (p) => p >= 90 ? 'var(--bad)' : p >= 70 ? 'var(--warn)' : 'var(--good)';
+
+/* ================= PocketBase auth ================= */
+async function authenticate(inst) {
+  const base = inst.url.replace(/\/+$/, '');
+  const res = await fetch(base + '/api/collections/users/auth-with-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identity: inst.email, password: inst.pass }),
+  });
+  if (!res.ok) {
+    let msg = 'HTTP ' + res.status;
+    try { const j = await res.json(); if (j.message) msg += ' — ' + j.message; } catch {}
+    throw new Error(msg);
+  }
+  const j = await res.json();
+  tokens[inst.id] = { token: j.token, expires: j.expire || (Date.now() / 1000 + 1209600) };
+  save(LS_TOKENS, tokens);
+  return j.token;
+}
+
+async function getToken(inst) {
+  const t = tokens[inst.id];
+  if (t && t.token && t.expires * 1000 - Date.now() > 60000) return t.token;
+  return authenticate(inst);
+}
+
+async function fetchSystems(inst) {
+  const base = inst.url.replace(/\/+$/, '');
+  const tryFetch = async (token) => {
+    const res = await fetch(base + '/api/collections/systems/records?perPage=500&sort=-updated', {
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    if (res.status === 401) throw Object.assign(new Error('401'), { reauth: true });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  };
+  let data;
+  try {
+    data = await tryFetch(await getToken(inst));
+  } catch (e) {
+    if (e.reauth) {
+      delete tokens[inst.id]; save(LS_TOKENS, tokens);
+      data = await tryFetch(await authenticate(inst));
+    } else throw e;
+  }
+  return (data.items || []).map((rec) => ({
+    instanceId: inst.id,
+    instanceName: inst.name,
+    record: rec,
+  }));
+}
+
+/* ================= settings UI ================= */
+function renderInstances() {
+  const list = $('instance-list');
+  list.innerHTML = '';
+  instances.forEach((inst) => {
+    const card = document.createElement('div');
+    card.className = 'instance-card';
+    card.innerHTML = `
+      <div class="row">
+        <input data-f="url" type="url" placeholder="Hub URL" value="${esc(inst.url)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input data-f="email" type="email" placeholder="Email" value="${esc(inst.email)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <input data-f="pass" type="password" placeholder="Password" value="${esc(inst.pass)}" autocomplete="off">
+        <button class="btn" data-act="test">Test</button>
+        <button class="btn ghost" data-act="save">Save</button>
+        <button class="btn danger" data-act="del">✕</button>
+      </div>
+      <div class="status-line" data-status></div>`;
+    card.querySelector('[data-act="test"]').onclick = async () => {
+      const st = card.querySelector('[data-status]');
+      st.className = 'status-line'; st.textContent = 'Testing…';
+      try {
+        const t = await authenticate(inst);
+        const n = (await fetchSystems(inst)).length;
+        st.className = 'status-line ok';
+        st.textContent = `✓ Authenticated — ${n} system${n === 1 ? '' : 's'} visible.`;
+      } catch (e) {
+        st.className = 'status-line err';
+        st.textContent = '✗ ' + e.message;
+      }
+    };
+    card.querySelector('[data-act="save"]').onclick = () => {
+      card.querySelectorAll('input[data-f]').forEach((inp) => { inst[inp.dataset.f] = inp.value.trim(); });
+      save(LS_INSTANCES, instances);
+      const st = card.querySelector('[data-status]');
+      st.className = 'status-line ok'; st.textContent = 'Saved.';
+      startPolling();
+    };
+    card.querySelector('[data-act="del"]').onclick = () => {
+      instances = instances.filter((x) => x.id !== inst.id);
+      delete tokens[inst.id];
+      save(LS_INSTANCES, instances); save(LS_TOKENS, tokens);
+      renderInstances(); startPolling();
+    };
+    list.appendChild(card);
+  });
+}
+function esc(s) { return String(s ?? '').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+$('btn-add').onclick = async () => {
+  const url = $('new-url').value.trim();
+  const email = $('new-email').value.trim();
+  const pass = $('new-pass').value;
+  const st = $('add-status');
+  if (!url || !email || !pass) { st.className = 'status-line err'; st.textContent = 'Fill in all fields.'; return; }
+  st.className = 'status-line'; st.textContent = 'Authenticating…';
+  const inst = { id: 'i' + Date.now() + Math.random().toString(36).slice(2, 6), name: '', url, email, pass };
+  try {
+    await authenticate(inst);
+    instances.push(inst);
+    save(LS_INSTANCES, instances);
+    $('new-url').value = $('new-email').value = $('new-pass').value = '';
+    st.className = 'status-line ok'; st.textContent = '✓ Added!';
+    renderInstances(); startPolling();
+  } catch (e) {
+    st.className = 'status-line err'; st.textContent = '✗ ' + e.message;
+  }
+};
+
+$('poll-interval').value = Math.round(pollMs / 1000);
+$('dwell-time').value = dwellSec;
+$('btn-save-settings').onclick = () => {
+  const s = Math.max(2, Math.min(120, Number($('poll-interval').value) || 5));
+  pollMs = s * 1000;
+  save(LS_POLL, pollMs);
+  dwellSec = Math.max(0, Math.min(3600, Number($('dwell-time').value) || 0));
+  save(LS_DWELL, dwellSec);
+  startPolling();
+  startCycling();
+};
+$('btn-open-monitor').onclick = openMonitor;
+$('btn-settings').onclick = showSettings;
+$('btn-empty-settings').onclick = showSettings;
+
+/* ================= polling ================= */
+function startPolling() {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(pollOnce, pollMs);
+  pollOnce();
+}
+
+async function pollOnce() {
+  if (!instances.length) { systems = []; renderCurrent(); return; }
+  const results = await Promise.allSettled(instances.map(fetchSystems));
+  const next = [];
+  let anyError = false;
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') next.push(...r.value);
+    else anyError = true;
+  });
+  systems = next;
+  // keep instance names in sync with saved config
+  instances.forEach((inst) => {
+    inst.name = inst.name || inst.url.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  });
+  if (current >= systems.length) current = 0;
+  save(LS_CURRENT, current);
+  renderCurrent();
+  $('empty-state').style.display = systems.length ? 'none' : 'flex';
+  $('stats-grid').style.display = systems.length ? '' : 'none';
+  if (anyError && !systems.length) $('instance-badge').textContent = 'auth error';
+}
+
+/* ================= cycling ================= */
+function startCycling() {
+  clearInterval(cycleTimer);
+  if (dwellSec <= 0) return; // 0 = manual only
+  cycleTimer = setInterval(() => { if (systems.length > 1) step(1); }, dwellSec * 1000);
+}
+function step(dir) {
+  if (!systems.length) return;
+  current = (current + dir + systems.length) % systems.length;
+  save(LS_CURRENT, current);
+  renderCurrent();
+  // manual/skip navigation resets the dwell countdown so the new system
+  // gets its full display time
+  if (monitorOpen) startCycling();
+}
+$('btn-next').onclick = () => step(1);
+$('btn-prev').onclick = () => step(-1);
+
+/* swipe */
+let touchX = null;
+$('swipe-area').addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+$('swipe-area').addEventListener('touchend', (e) => {
+  if (touchX == null) return;
+  const dx = e.changedTouches[0].clientX - touchX;
+  touchX = null;
+  if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+/* ================= rendering ================= */
+function setGauge(circleId, pctId, pct) {
+  const C = 226.2;
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  const el = $(circleId);
+  el.style.strokeDashoffset = C * (1 - p / 100);
+  el.style.stroke = pctColor(p);
+  $(pctId).textContent = Math.round(p) + '%';
+}
+
+function renderCurrent() {
+  $('counter').textContent = systems.length ? (current + 1) + ' / ' + systems.length : '0 / 0';
+  if (!systems.length) {
+    $('sys-name').textContent = '—';
+    $('instance-badge').textContent = 'no systems';
+    $('status-dot').className = 'dot unknown';
+    ['v-cpu','v-mem','v-disk','v-temp','v-uptime','v-net','v-load','v-extra'].forEach((id) => { $(id).textContent = '–'; });
+    ['v-cpu-sub','v-mem-sub','v-disk-sub','v-temp-sub','v-net-sub'].forEach((id) => { $(id).textContent = ''; });
+    return;
+  }
+  const { record: rec, instanceName } = systems[current];
+  // Live stats live in the record's `info` JSON blob with short keys (verified
+  // against the hub source: internal/entities/system/system.go Info struct).
+  const r = rec.info || {};
+  $('sys-name').textContent = rec.name || '(unnamed)';
+  $('instance-badge').textContent = instanceName;
+  const status = rec.status; // 'up' | 'down' | 'paused' | 'pending'
+  $('status-dot').className = 'dot ' + (status === 'up' ? 'online' : status === 'down' ? 'offline' : 'unknown');
+  $('status-dot').title = status || 'unknown';
+
+  setGauge('g-cpu', 'v-cpu', r.cpu);
+  setGauge('g-mem', 'v-mem', r.mp);
+  setGauge('g-disk', 'v-disk', r.dp);
+
+  $('v-cpu-sub').textContent = r.cpu == null ? 'no data' : '';
+  const memBytes = r.mem; // [total, used, buff/cache, zfs arc] in bytes (newer agents)
+  $('v-mem-sub').textContent = memBytes ? fmtBytes(memBytes[1]) + ' / ' + fmtBytes(memBytes[0]) : '';
+  $('v-disk-sub').textContent = r.dp != null ? '' : 'no data';
+
+  const t = r.dt; // dashboard temperature
+  $('v-temp').textContent = t != null ? Math.round(t) + '°' : '–';
+  $('v-temp').style.color = t != null ? pctColor(t) : '';
+  $('v-temp-sub').textContent = '';
+
+  $('v-uptime').textContent = fmtUptime(r.u);
+  const bw = r.bb; // bandwidth bytes/s (sent+recv combined on some agents; show as total)
+  $('v-net').textContent = bw != null ? fmtBytes(bw) + '/s' : '–';
+  $('v-net-sub').textContent = '';
+
+  const la = r.la; // [1, 5, 15]
+  $('v-load').textContent = la && la.length === 3 ? la.map((x) => x.toFixed(2)).join(' / ') : '–';
+
+  const extras = [];
+  if (r.g != null) extras.push('GPU ' + Math.round(r.g) + '%');
+  if (r.bat && r.bat[0] != null) extras.push('Batt ' + Math.round(r.bat[0]) + '%');
+  if (r.cn && r.cn.length) extras.push('Ctr ' + r.cn[0]);
+  if (rec.updated) extras.push('upd ' + fmtUptime((Date.now() / 1000) - new Date(rec.updated).getTime() / 1000) + ' ago');
+  $('v-extra').textContent = extras.length ? extras.join(' · ') : '–';
+  $('v-extra').style.fontSize = extras.length > 1 ? '13px' : '';
+}
+
+/* ================= navigation ================= */
+function showSettings() {
+  monitorOpen = false;
+  clearInterval(cycleTimer);
+  $('screen-monitor').classList.remove('active');
+  $('screen-settings').classList.add('active');
+  renderInstances();
+}
+function openMonitor() {
+  monitorOpen = true;
+  $('screen-settings').classList.remove('active');
+  $('screen-monitor').classList.add('active');
+  startCycling();
+  renderCurrent();
+}
+
+/* ================= boot ================= */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+renderInstances();
+startPolling();
+if (instances.length) openMonitor();
+</script>
+</body>
+</html>

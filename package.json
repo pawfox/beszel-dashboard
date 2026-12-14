@@ -1,0 +1,13 @@
+{
+  "name": "beszel-fleet-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Landscape-optimized PWA that cycles through systems across multiple Beszel hubs.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
